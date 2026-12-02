@@ -1,0 +1,83 @@
+name: Build installers
+
+on:
+  workflow_dispatch:
+    inputs:
+      signed:
+        description: Require release signing and macOS notarization
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, platform: win, arch: x64, extension: exe }
+          - { os: macos-15, platform: mac, arch: arm64, extension: dmg }
+          - { os: macos-15-intel, platform: mac, arch: x64, extension: dmg }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Build test installer
+        if: ${{ !inputs.signed }}
+        run: npm run build:${{ matrix.platform }} -- ${{ matrix.arch }}
+      - name: Build and verify signed Windows installer
+        if: ${{ inputs.signed && matrix.platform == 'win' }}
+        shell: pwsh
+        env:
+          MIRRORDECK_REQUIRE_SIGNING: '1'
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+        run: |
+          npm run build:win -- ${{ matrix.arch }}
+          if ($LASTEXITCODE -ne 0) { throw 'Windows signing failed.' }
+          $installer = Get-ChildItem -Path release -Filter 'MirrorDeck-*-setup.exe'
+          if ((Get-AuthenticodeSignature -LiteralPath $installer.FullName).Status -ne 'Valid') {
+            throw 'The Windows installer does not have a valid signature.'
+          }
+      - name: Build and notarize signed macOS disk image
+        if: ${{ inputs.signed && matrix.platform == 'mac' }}
+        shell: bash
+        env:
+          MIRRORDECK_REQUIRE_SIGNING: '1'
+          CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+          NOTARY_PRIVATE_KEY: ${{ secrets.APPLE_NOTARY_PRIVATE_KEY }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          set -euo pipefail
+          test -n "$CSC_LINK"
+          test -n "$NOTARY_PRIVATE_KEY"
+          umask 077
+          export APPLE_API_KEY="$RUNNER_TEMP/mirrordeck-notary.p8"
+          trap 'rm -f "$APPLE_API_KEY"' EXIT
+          printf '%s' "$NOTARY_PRIVATE_KEY" > "$APPLE_API_KEY"
+          npm run build:mac -- ${{ matrix.arch }}
+          version=$(node -p 'require("./package.json").version')
+          dmg="release/MirrorDeck-$version-macos-${{ matrix.arch }}.dmg"
+          xcrun notarytool submit "$dmg" --key "$APPLE_API_KEY" --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER" --wait
+          xcrun stapler staple "$dmg"
+          xcrun stapler validate "$dmg"
+      - name: Smoke-test Windows installation and uninstall
+        if: ${{ matrix.platform == 'win' }}
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem -Path release -Filter 'MirrorDeck-*-setup.exe'
+          ./scripts/test-windows-installer.ps1 -Installer $installer.FullName
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MirrorDeck-${{ matrix.platform }}-${{ matrix.arch }}
+          path: release/MirrorDeck-*.${{ matrix.extension }}
+          if-no-files-found: error

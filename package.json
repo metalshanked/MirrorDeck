@@ -1,0 +1,29 @@
+{
+  "name": "mirrordeck",
+  "productName": "MirrorDeck",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Mirror and control Android over USB or Wi-Fi using scrcpy.",
+  "license": "UNLICENSED",
+  "main": "src/main.cjs",
+  "scripts": {
+    "engines": "node scripts/engines.cjs",
+    "start": "electron .",
+    "test": "node --test test/*.test.cjs",
+    "build:win": "node scripts/package.cjs win",
+    "build:mac": "node scripts/package.cjs mac"
+  },
+  "devDependencies": {
+    "@electron/asar": "4.3.4",
+    "@electron/fuses": "1.8.0",
+    "@electron/osx-sign": "2.7.2",
+    "electron": "45.5.0",
+    "electron-builder": "26.18.0"
+  },
+  "overrides": {
+    "minimatch@>=7.0.0 <11.0.1": "11.0.9"
+  },
+  "dependencies": {
+    "qrcode-generator": "2.0.4"
+  }
+}
