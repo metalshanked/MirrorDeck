@@ -7,6 +7,10 @@ on:
         description: Require release signing and macOS notarization
         type: boolean
         default: false
+      arm64_on_intel:
+        description: Cross-build macOS arm64 on an Intel runner
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -18,7 +22,10 @@ jobs:
       matrix:
         include:
           - { os: windows-latest, platform: win, arch: x64, extension: exe }
-          - { os: macos-15, platform: mac, arch: arm64, extension: dmg }
+          - os: ${{ inputs.arm64_on_intel && 'macos-15-intel' || 'macos-15' }}
+            platform: mac
+            arch: arm64
+            extension: dmg
           - { os: macos-15-intel, platform: mac, arch: x64, extension: dmg }
     runs-on: ${{ matrix.os }}
     steps:
