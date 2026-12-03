@@ -1,0 +1,72 @@
+name: Publish installer prerelease
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_run:
+        description: Successful Build installers workflow run ID
+        required: true
+        type: string
+      source_commit:
+        description: Full SHA of the reviewed source commit
+        required: true
+        type: string
+      installer_checksums:
+        description: Reviewed SHA-256 manifest in Windows, Mac arm64, Mac x64 order
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BUILD_RUN: ${{ inputs.build_run }}
+      SOURCE_COMMIT: ${{ inputs.source_commit }}
+      EXPECTED_CHECKSUMS: ${{ inputs.installer_checksums }}
+    steps:
+      - name: Publish reviewed installers
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$BUILD_RUN" =~ ^[0-9]+$ ]]
+          [[ "$SOURCE_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN" |
+            jq -e --arg sha "$SOURCE_COMMIT" '
+              .head_sha == $sha and .head_branch == "main" and
+              .path == ".github/workflows/installers.yml" and .conclusion == "success"
+            ' > /dev/null
+
+          version=$(gh api "repos/$GITHUB_REPOSITORY/contents/package.json?ref=$SOURCE_COMMIT" --jq .content |
+            base64 --decode | jq -er .version)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          cd "$(mktemp -d)"
+          gh run download "$BUILD_RUN" --repo "$GITHUB_REPOSITORY" \
+            --name MirrorDeck-win-x64 --name MirrorDeck-mac-arm64 --name MirrorDeck-mac-x64
+
+          windows="MirrorDeck-$version-windows-x64-setup.exe"
+          apple="MirrorDeck-$version-macos-arm64.dmg"
+          intel="MirrorDeck-$version-macos-x64.dmg"
+          mv -- "MirrorDeck-win-x64/$windows" "MirrorDeck-mac-arm64/$apple" "MirrorDeck-mac-x64/$intel" .
+          sha256sum "$windows" "$apple" "$intel" > SHA256SUMS.txt
+          [[ "$(cat SHA256SUMS.txt)" == "$(printf '%s' "$EXPECTED_CHECKSUMS" | tr -d '\r')" ]]
+
+          cat > release-notes.md << EOF
+          MirrorDeck mirrors and controls Android over USB or Wi-Fi using scrcpy.
+
+          - **Windows x64 (Intel or AMD)**: Run $windows.
+          - **macOS Apple silicon**: Open $apple and drag MirrorDeck to Applications.
+          - **macOS Intel**: Open $intel and drag MirrorDeck to Applications.
+
+          These are preview builds. The Windows installer is unsigned and the macOS apps are not notarized.
+
+          SHA256SUMS.txt contains the installer checksums.
+          EOF
+          gh release create "v$version" "$windows" "$apple" "$intel" SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --target "$SOURCE_COMMIT" --prerelease --latest=false \
+            --title "MirrorDeck $version Preview" --notes-file release-notes.md
