@@ -54,6 +54,7 @@ try {
   execFileSync('python3', [path.join(root, 'scripts', 'assemble-mac.py'), electronZip, upstream, archive,
     path.join(root, 'build', 'icon.icns'), notices, staging, manifest.version, headerHash], { stdio: 'inherit' });
   const app = path.join(staging, 'MirrorDeck.app');
+  await thirdParty.installMacAdb(path.join(app, 'Contents', 'Resources', 'engine'));
   await electronHardening.hardenPreview(app);
   execFileSync(signingTool, ['sign', app], { stdio: 'inherit' });
   const release = path.join(root, 'release');

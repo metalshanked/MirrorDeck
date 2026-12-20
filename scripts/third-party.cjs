@@ -1,6 +1,6 @@
 'use strict';
 
-const { copyFile, cp, mkdir, readFile, rename, writeFile } = require('node:fs/promises');
+const { chmod, copyFile, cp, mkdir, readFile, rename, writeFile } = require('node:fs/promises');
 const { createHash } = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 const path = require('node:path');
@@ -55,4 +55,24 @@ async function prepareNotices(output) {
   return output;
 }
 
-module.exports = { prepareNotices };
+// Both Mac architectures use the universal binary. ADB 37.0.1 from scrcpy
+// aborts in libadbmdns_zero_config_driver during wireless discovery on macOS.
+let toolsArchive;
+async function installMacAdb(directory) {
+  const cache = path.join(root, '.cache');
+  await mkdir(cache, { recursive: true });
+  const filename = 'platform-tools_r36.0.2-darwin.zip';
+  toolsArchive ??= sourceArchive({
+    filename,
+    url: `https://dl.google.com/android/repository/${filename}`,
+    sha256: '106a5d31fad8c1c0c5a180d06f5779767d129d7d5edbe629005c11a85eec5b4b'
+  }, cache);
+  const archive = await toolsArchive;
+  for (const [entry, name] of [['adb', 'adb'], ['NOTICE.txt', 'ADB-NOTICE.txt']]) {
+    const bytes = execFileSync('unzip', ['-p', archive, `platform-tools/${entry}`], { maxBuffer: 32 * 1024 * 1024 });
+    await writeAtomically(path.join(directory, name), bytes);
+  }
+  await chmod(path.join(directory, 'adb'), 0o755);
+}
+
+module.exports = { prepareNotices, installMacAdb };

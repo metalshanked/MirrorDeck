@@ -48,6 +48,7 @@ async function install(target) {
     await rm(output, { recursive: true, force: true });
     await rename(staging, output);
   }
+  if (target.startsWith('mac-')) await require('./third-party.cjs').installMacAdb(output);
   console.log(`Verified and staged ${name}`);
 }
 

@@ -52,6 +52,12 @@ Run on a disposable Windows user profile with MirrorDeck and other ADB tools clo
 
 The script uses the real installer and registered uninstaller. It checks Start menu launch, normal quit, shortcuts, registration, bundled files and notices, plus orphaned ADB cleanup on default and alternate ports. It removes the test profile data it created and refuses to run over an existing MirrorDeck installation or profile.
 
+### macOS preview verification
+
+Both native DMG builds sign the app after Electron fuse changes and verify the finished disk image before returning success. Preview builds use an ad hoc signature. Downloaded previews may require first-open approval from macOS. Use the signed release workflow for Developer ID signing and notarization.
+
+Mac builds pin the universal ADB from Platform Tools 36.0.2 because the 37.0.1 binary bundled with scrcpy 5.0.1 can crash during wireless discovery. Both DMG builds check that ADB runs and contains both Mac architectures. For a hardware smoke test, copy the app from the DMG to Applications, start it, pair an Android phone via Wireless debugging, start Phone Mirror, then quit and verify that the private ADB server exits.
+
 ### Signed release builds
 
 Run **Build installers** with `signed` enabled and supply the signing identities as repository secrets. Use `WIN_CSC_LINK` and `WIN_CSC_KEY_PASSWORD` for the Windows certificate. Use `MAC_CSC_LINK` and `MAC_CSC_KEY_PASSWORD` for the Apple Developer ID application certificate, and `APPLE_NOTARY_PRIVATE_KEY`, `APPLE_API_KEY_ID`, and `APPLE_API_ISSUER` for the App Store Connect notarization key. The signed workflow checks the Windows installer signature and notarizes and staples the Mac disk images. Use `MIRRORDECK_REQUIRE_SIGNING=1` when invoking the build commands from a configured release machine.

@@ -1,7 +1,7 @@
 'use strict';
 
 const { build, Arch, Platform } = require('electron-builder');
-const { access } = require('node:fs/promises');
+const { existsSync } = require('node:fs');
 const { execFileSync } = require('node:child_process');
 const path = require('node:path');
 const { electronFuses } = require('./electron-hardening.cjs');
@@ -21,8 +21,10 @@ async function main() {
     (process.env.APPLE_ID && process.env.APPLE_APP_SPECIFIC_PASSWORD && process.env.APPLE_TEAM_ID)
   )) throw new Error('Signed macOS builds require configured Apple notarization credentials.');
   const engine = path.join(root, 'vendor', `${target}-${arch}`);
-  try { await access(path.join(engine, windows ? 'scrcpy.exe' : 'scrcpy')); }
-  catch { execFileSync(process.execPath, [path.join(__dirname, 'engines.cjs'), `${target}-${arch}`], { stdio: 'inherit' }); }
+  // Re-stage Mac builds even if vendor/ still contains a previous ADB.
+  if (!windows || !existsSync(path.join(engine, 'scrcpy.exe'))) {
+    execFileSync(process.execPath, [path.join(__dirname, 'engines.cjs'), `${target}-${arch}`], { stdio: 'inherit' });
+  }
   const notices = await prepareNotices(path.join(root, 'vendor', 'notices'));
   await build({
     projectDir: root,
@@ -48,6 +50,8 @@ async function main() {
         shortcutName: 'MirrorDeck'
       },
       mac: {
+        // Electron Builder signs after flipping fuses. Preserve Google's signed ADB in previews.
+        ...(!requireSigning && { identity: '-', hardenedRuntime: false, signIgnore: ['/engine/adb$'] }),
         icon: 'build/icon.icns',
         category: 'public.app-category.utilities',
         artifactName: 'MirrorDeck-${version}-macos-${arch}.${ext}',
@@ -58,6 +62,11 @@ async function main() {
       }
     }
   });
+  if (!windows) {
+    const version = require('../package.json').version;
+    const dmg = path.join(root, 'release', `MirrorDeck-${version}-macos-${arch}.dmg`);
+    execFileSync('bash', [path.join(__dirname, 'verify-mac.sh'), dmg], { stdio: 'inherit' });
+  }
 }
 
 main().catch(error => { console.error(error); process.exitCode = 1; });

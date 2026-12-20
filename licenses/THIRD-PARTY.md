@@ -2,6 +2,8 @@
 
 MirrorDeck launches the official Genymobile scrcpy binaries as a separate process. The packages include scrcpy 5.0.1 under the Apache License 2.0, along with ADB and the other components in the upstream scrcpy distributions. The scrcpy license is in the bundled `engine` directory.
 
+On macOS, MirrorDeck replaces the upstream ADB executable with the universal binary from [Google Android SDK Platform Tools 36.0.2](https://dl.google.com/android/repository/platform-tools_r36.0.2-darwin.zip). Its notices are included in `engine/ADB-NOTICE.txt`.
+
 ## FFmpeg used by scrcpy
 
 scrcpy 5.0.1 uses FFmpeg 9.0.2 under the GNU Lesser General Public License, version 2.1 or later. The Windows binaries use separate FFmpeg DLLs. The macOS scrcpy builds link FFmpeg into the scrcpy executable.
